@@ -144,7 +144,11 @@ server.tool(
       for (const row of rows) {
         const dir = row.direction === 'outgoing' ? '→' : '←';
         const t = row.received_at ? new Date(row.received_at).getTime() : 0;
-        const msg = row.message || '(no content: likely a media message, see MMS lines)';
+        const msg =
+          row.message ||
+          (row.direction === 'outgoing'
+            ? '(empty row)'
+            : '(no content: likely a media message, see MMS lines)');
         const read = row.read_at ? '' : ' *';
         entries.push({ t, line: `${dir} [${t ? fmtCentral(t) : '?'}]${read} ${msg}` });
       }
