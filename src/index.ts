@@ -4,6 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { shutdown } from '@versedhand/common';
 import { sendViaGateway } from './gateway.js';
+import { readMms, fmtCentral } from './mms.js';
 import {
   getConversations,
   getThread,
@@ -114,34 +115,53 @@ server.tool(
       .optional()
       .default(50)
       .describe('Max messages to return'),
+    include_mms: z
+      .boolean()
+      .optional()
+      .default(true)
+      .describe(
+        'Also read MMS (picture/group messages) from the phone over adb; the SMS mirror holds none. ~10 s.',
+      ),
   },
-  async ({ phone, limit }) => {
+  async ({ phone, limit, include_mms }) => {
     try {
       const contactName = await getContactName(phone);
       const rows = await getThread(phone, limit);
+      const mms = include_mms ? await readMms(phone, limit) : { items: [], note: '' };
 
-      if (rows.length === 0) {
+      if (rows.length === 0 && mms.items.length === 0) {
         return {
           content: [
-            { type: 'text', text: `No messages with ${contactName}` },
+            {
+              type: 'text',
+              text: `No messages with ${contactName}` + (mms.note ? `\n${mms.note}` : ''),
+            },
           ],
         };
       }
 
-      // Reverse to chronological
-      rows.reverse();
-
-      const lines = [`# Thread with ${contactName}\n`];
+      const entries: { t: number; line: string }[] = [];
       for (const row of rows) {
         const dir = row.direction === 'outgoing' ? '→' : '←';
-        const time = row.received_at
-          ? new Date(row.received_at).toISOString().slice(5, 16).replace('T', ' ')
-          : '?';
-        const msg = row.message || '(no content)';
+        const t = row.received_at ? new Date(row.received_at).getTime() : 0;
+        const msg = row.message || '(no content: likely a media message, see MMS lines)';
         const read = row.read_at ? '' : ' *';
-        lines.push(`${dir} [${time}]${read} ${msg}`);
+        entries.push({ t, line: `${dir} [${t ? fmtCentral(t) : '?'}]${read} ${msg}` });
       }
-      lines.push('\n* = unread');
+      for (const m of mms.items) {
+        const dir = m.box === 'out' || m.box === 'outbox' ? '→' : '←';
+        let line = `${dir} [${fmtCentral(m.epoch * 1000)}] [MMS #${m.id}] ${m.text || '(no text)'}`;
+        for (const media of m.media) {
+          line += `\n    [${media.ct}] ${media.path ?? `not fetched: phone-mms fetch ${m.id}`}`;
+        }
+        entries.push({ t: m.epoch * 1000, line });
+      }
+      entries.sort((a, b) => a.t - b.t);
+      const kept = entries.slice(-limit);
+
+      const lines = [`# Thread with ${contactName} (times Central)\n`, ...kept.map((e) => e.line)];
+      lines.push('\n* = unread (SMS only)');
+      if (mms.note) lines.push(mms.note);
 
       return { content: [{ type: 'text', text: lines.join('\n') }] };
     } catch (err: any) {
