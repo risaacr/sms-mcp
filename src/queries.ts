@@ -1,4 +1,4 @@
-import { query, queryOne, execute } from '@versedhand/common';
+import { getPool, query, queryOne, execute } from '@versedhand/common';
 
 export async function getConversations() {
   return query(`
@@ -95,15 +95,53 @@ export async function getContactName(phone: string): Promise<string> {
   return row?.name ?? phone;
 }
 
+/**
+ * Record a sent text once, whichever writer gets there first.
+ *
+ * The gateway also reports the send through context-api's /webhook/sms as a BODYLESS `sms:sent` event with the
+ * same message id. That route skips its row when ours exists; on 2026-12-05 its row landed 7 s before ours and a
+ * plain INSERT here stored the text twice (383K5wkASLOkSzCNNuPSI). So: take the same per-message advisory lock
+ * the route takes (context-api app.py, key 'sms:'||id), and when its row is already there, put the body into it.
+ * The lock is its own statement because, under READ COMMITTED, only a LATER statement sees what the other writer
+ * committed while we waited.
+ */
 export async function insertOutgoingSms(
-  messageId: string,
+  messageId: string | undefined,
   phone: string,
   message: string,
-) {
-  return execute(
-    `INSERT INTO sms_messages
-     (message_id, direction, phone_number, message, received_at, source)
-     VALUES ($1, 'outgoing', $2, $3, NOW(), 'phone')`,
-    [messageId, phone, message],
-  );
+): Promise<'inserted' | 'filled' | 'already-recorded'> {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    if (messageId) {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`sms:${messageId}`]);
+      const existing = await client.query(
+        `SELECT id, message FROM sms_messages
+         WHERE message_id = $1 AND direction = 'outgoing' ORDER BY id LIMIT 1`,
+        [messageId],
+      );
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0];
+        if (!row.message) {
+          await client.query('UPDATE sms_messages SET message = $2 WHERE id = $1', [row.id, message]);
+        }
+        await client.query('COMMIT');
+        return row.message ? 'already-recorded' : 'filled';
+      }
+    }
+    // No id from the gateway: nothing to match on, so always store the text.
+    await client.query(
+      `INSERT INTO sms_messages
+       (message_id, direction, phone_number, message, received_at, source)
+       VALUES ($1, 'outgoing', $2, $3, NOW(), 'phone')`,
+      [messageId ?? 'unknown', phone, message],
+    );
+    await client.query('COMMIT');
+    return 'inserted';
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }

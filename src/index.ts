@@ -48,8 +48,8 @@ message text and recipient, and get explicit approval ("send it", "yes",
 
     try {
       const result = await sendViaGateway(phone, message);
+      await insertOutgoingSms(result.id, phone, message);
       const messageId = result.id ?? 'unknown';
-      await insertOutgoingSms(messageId, phone, message);
       const contactName = await getContactName(phone);
       const preview =
         message.length > 50 ? message.slice(0, 50) + '...' : message;
