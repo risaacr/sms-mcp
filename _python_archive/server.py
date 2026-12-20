@@ -16,10 +16,7 @@ from mcp.server import Server
 from mcp.types import Tool, TextContent
 
 # Database connection via Tailscale
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://postgres:StrongPassword123@100.127.104.75:5432/lifedb"
-)
+DATABASE_URL = os.environ["DATABASE_URL"]  # credential from env only (hardcoded default removed 2026-12-20)
 
 # SMS Gateway on phone via Tailscale
 SMS_GATEWAY_URL = "http://100.83.238.68:8080"
