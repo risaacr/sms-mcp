@@ -71,7 +71,11 @@ message text and recipient, and get explicit approval ("send it", "yes",
       };
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      const text = `Error: ${reason}. Send outcome unknown. Do not resend without checking the phone.`;
+      // A 4xx is the gateway refusing the request, so nothing was sent. Anything else (timeout, 5xx,
+      // broken connection) may have left the phone.
+      const text = /^Gateway error: 4\d\d\b/.test(reason)
+        ? `Error: ${reason}. Not sent: the gateway refused the request.`
+        : `Error: ${reason}. Send outcome unknown. Do not resend without checking the phone.`;
       return {
         content: [{ type: 'text', text }],
         isError: true,

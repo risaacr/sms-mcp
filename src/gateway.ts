@@ -30,5 +30,7 @@ export async function sendViaGateway(
     throw new Error(`Gateway error: ${response.status} ${response.statusText}`);
   }
 
-  return response.json();
+  // The gateway has accepted the text by now: an unreadable body must not report a failed send
+  // (it would be sent again), only a missing message id.
+  return (await response.json().catch(() => null)) ?? {};
 }

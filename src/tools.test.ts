@@ -67,6 +67,23 @@ it.each([new DOMException('timeout', 'TimeoutError'), new TypeError('fetch faile
   },
 );
 
+it.each([401, 400, 404, 429])('says Not sent when the gateway refuses with %i', async (status) => {
+  send.mockRejectedValueOnce(new Error(`Gateway error: ${status} Refused`));
+  const reply = await tools.get('send_sms')!(approved);
+  expect(reply.isError).toBe(true);
+  expect(reply.content[0].text).toContain('Not sent');
+  expect(reply.content[0].text).not.toMatch(/unknown|do not resend/i);
+  expect(sql).not.toHaveBeenCalled();
+});
+
+it.each([500, 502, 504])('keeps the outcome unknown on a gateway %i', async (status) => {
+  send.mockRejectedValueOnce(new Error(`Gateway error: ${status} Bad`));
+  const reply = await tools.get('send_sms')!(approved);
+  expect(reply.isError).toBe(true);
+  expect(reply.content[0].text).toMatch(/outcome unknown.*do not resend/is);
+  expect(reply.content[0].text).not.toContain('Not sent');
+});
+
 it.each(['insert', 'fill webhook row'])('stores dispatch time before an in-flight reply on %s', async (path) => {
   const dispatch = new Date('2026-07-02T04:02:00Z');
   vi.useFakeTimers({ toFake: ['Date'], now: dispatch });
@@ -84,7 +101,7 @@ it.each(['insert', 'fill webhook row'])('stores dispatch time before an in-fligh
       );
     } else {
       expect(sql).toHaveBeenCalledWith(
-        expect.stringMatching(/UPDATE sms_messages.*received_at = \$3/s),
+        expect.stringMatching(/UPDATE sms_messages.*received_at = LEAST\(received_at, \$3\)/s),
         [7, approved.message, dispatch],
       );
     }
@@ -127,4 +144,13 @@ it.each(['get_conversations', 'get_unread', 'get_thread'])('%s labels Central ti
   const text = reply.content[0].text;
   expect.soft(text).toContain('07-01 23:02');
   expect(text.split('\n')[0]).toContain('(times Central)');
+});
+
+it('a row that already has the body still gets the earlier time and the short-code key', async () => {
+  sql.mockResolvedValue({ rows: [{ id: 9, message: 'Test message' }] });
+  await tools.get('send_sms')!(approved);
+  expect(sql).toHaveBeenCalledWith(
+    expect.stringMatching(/UPDATE sms_messages.*LEAST\(received_at.*phone_number = regexp_replace/s),
+    [9, approved.message, expect.any(Date)],
+  );
 });

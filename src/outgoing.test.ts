@@ -63,6 +63,20 @@ describe.skipIf(!live)('insertOutgoingSms against the gateway webhook', () => {
     expect((await rows('a4')).map((r) => r.message)).toEqual(['first']);
   });
 
+  it('a webhook row under "+1" short code moves to the read key and takes the earlier time', async () => {
+    const dispatch = new Date('2026-07-02T04:02:00Z');
+    await gateway.query(
+      `INSERT INTO sms_messages (message_id, direction, phone_number, message, received_at)
+       VALUES ('a5', 'outgoing', '+112345', 'already here', $1)`,
+      [new Date('2026-07-02T04:02:07Z')],
+    );
+    expect(await q.insertOutgoingSms('a5', '+112345', 'hello', dispatch)).toBe('already-recorded');
+    const got = await gateway.query(
+      `SELECT phone_number, message, received_at FROM sms_messages WHERE message_id = 'a5'`,
+    );
+    expect(got.rows).toEqual([{ phone_number: '12345', message: 'already here', received_at: dispatch }]);
+  });
+
   it('two sends with no gateway id are both stored', async () => {
     await q.insertOutgoingSms(undefined, '+16150000000', 'one');
     await q.insertOutgoingSms(undefined, '+16150000000', 'two');

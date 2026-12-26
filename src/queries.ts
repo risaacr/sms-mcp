@@ -121,12 +121,15 @@ export async function insertOutgoingSms(
       );
       if (existing.rows.length > 0) {
         const row = existing.rows[0];
-        if (!row.message) {
-          await client.query(
-            'UPDATE sms_messages SET message = $2, received_at = $3 WHERE id = $1',
-            [row.id, message, dispatchedAt],
-          );
-        }
+        // Keep a body that is there; take the earlier time, so a reply that landed during the send stays
+        // unread; put a "+1" short code under the key the reads use.
+        await client.query(
+          `UPDATE sms_messages
+           SET message = COALESCE(NULLIF(message, ''), $2), received_at = LEAST(received_at, $3),
+               phone_number = regexp_replace(phone_number, '^\\+1([0-9]{5,6})$', '\\1')
+           WHERE id = $1`,
+          [row.id, message, dispatchedAt],
+        );
         await client.query('COMMIT');
         return row.message ? 'already-recorded' : 'filled';
       }
