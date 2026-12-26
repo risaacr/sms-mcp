@@ -37,6 +37,10 @@ export async function getConversations() {
   `);
 }
 
+function storedPhone(phone: string): string {
+  return /^\+1\d{5,6}$/.test(phone) ? phone.slice(2) : phone;
+}
+
 export async function getThread(phone: string, limit: number = 50) {
   return query(
     `SELECT direction, message, received_at, read_at
@@ -44,7 +48,7 @@ export async function getThread(phone: string, limit: number = 50) {
      WHERE phone_number = $1
      ORDER BY received_at DESC
      LIMIT $2`,
-    [phone, limit],
+    [storedPhone(phone), limit],
   );
 }
 
@@ -73,24 +77,18 @@ export async function getUnread(limit: number = 30) {
 }
 
 export async function markRead(phone: string) {
-  // Short codes are stored without +1 prefix (e.g. "44884" not "+144884")
-  // Strip +1 prefix if the remaining digits are 5-6 chars (short code length)
-  let normalized = phone;
-  if (phone.startsWith('+1') && phone.length <= 8) {
-    normalized = phone.slice(2);
-  }
   return execute(
     `UPDATE sms_messages
      SET read_at = NOW(), status = 'read'
      WHERE phone_number = $1 AND read_at IS NULL`,
-    [normalized],
+    [storedPhone(phone)],
   );
 }
 
 export async function getContactName(phone: string): Promise<string> {
   const row = await queryOne(
     'SELECT name FROM contacts WHERE phone_number = $1',
-    [phone],
+    [storedPhone(phone)],
   );
   return row?.name ?? phone;
 }
@@ -109,6 +107,7 @@ export async function insertOutgoingSms(
   messageId: string | undefined,
   phone: string,
   message: string,
+  dispatchedAt: Date = new Date(),
 ): Promise<'inserted' | 'filled' | 'already-recorded'> {
   const client = await getPool().connect();
   try {
@@ -123,7 +122,10 @@ export async function insertOutgoingSms(
       if (existing.rows.length > 0) {
         const row = existing.rows[0];
         if (!row.message) {
-          await client.query('UPDATE sms_messages SET message = $2 WHERE id = $1', [row.id, message]);
+          await client.query(
+            'UPDATE sms_messages SET message = $2, received_at = $3 WHERE id = $1',
+            [row.id, message, dispatchedAt],
+          );
         }
         await client.query('COMMIT');
         return row.message ? 'already-recorded' : 'filled';
@@ -133,8 +135,8 @@ export async function insertOutgoingSms(
     await client.query(
       `INSERT INTO sms_messages
        (message_id, direction, phone_number, message, received_at, source)
-       VALUES ($1, 'outgoing', $2, $3, NOW(), 'phone')`,
-      [messageId ?? 'unknown', phone, message],
+       VALUES ($1, 'outgoing', $2, $3, $4, 'phone')`,
+      [messageId ?? 'unknown', storedPhone(phone), message, dispatchedAt],
     );
     await client.query('COMMIT');
     return 'inserted';

@@ -47,10 +47,17 @@ message text and recipient, and get explicit approval ("send it", "yes",
     }
 
     try {
+      const dispatchedAt = new Date();
       const result = await sendViaGateway(phone, message);
-      await insertOutgoingSms(result.id, phone, message);
       const messageId = result.id ?? 'unknown';
-      const contactName = await getContactName(phone);
+      const [record, contact] = await Promise.allSettled([
+        insertOutgoingSms(result.id, phone, message, dispatchedAt),
+        getContactName(phone),
+      ]);
+      const contactName = contact.status === 'fulfilled' ? contact.value : phone;
+      const warning = record.status === 'rejected'
+        ? '\nWarning: The text WAS sent but was not recorded. Do not resend.'
+        : '';
       const preview =
         message.length > 50 ? message.slice(0, 50) + '...' : message;
 
@@ -58,13 +65,15 @@ message text and recipient, and get explicit approval ("send it", "yes",
         content: [
           {
             type: 'text',
-            text: `Sent to ${contactName}: "${preview}"\nMessage ID: ${messageId}`,
+            text: `Sent to ${contactName}: "${preview}"\nMessage ID: ${messageId}${warning}`,
           },
         ],
       };
-    } catch (err: any) {
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      const text = `Error: ${reason}. Send outcome unknown. Do not resend without checking the phone.`;
       return {
-        content: [{ type: 'text', text: `Error: ${err.message}` }],
+        content: [{ type: 'text', text }],
         isError: true,
       };
     }
@@ -85,10 +94,10 @@ server.tool(
         };
       }
 
-      const lines = ['# Active Conversations\n'];
+      const lines = ['# Active Conversations (times Central)\n'];
       for (const row of rows) {
         const last = row.last_activity
-          ? new Date(row.last_activity).toISOString().slice(0, 16).replace('T', ' ')
+          ? fmtCentral(new Date(row.last_activity).getTime())
           : '?';
         lines.push(
           `- **${row.contact_name}**: ${row.truly_new_count} new | last: ${last}`,
@@ -227,7 +236,7 @@ Uses the "read horizon" model - replying marks prior messages as seen.`,
         };
       }
 
-      const lines = ['# Unread Messages\n'];
+      const lines = ['# Unread Messages (times Central)\n'];
       let currentSender: string | null = null;
 
       for (const row of rows) {
@@ -237,7 +246,7 @@ Uses the "read horizon" model - replying marks prior messages as seen.`,
           currentSender = row.sender;
         }
         const time = row.received_at
-          ? new Date(row.received_at).toISOString().slice(5, 16).replace('T', ' ')
+          ? fmtCentral(new Date(row.received_at).getTime())
           : '?';
         const msg = row.message || '(no content)';
         lines.push(`  [${time}] ${msg}`);
