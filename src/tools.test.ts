@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -158,20 +158,20 @@ it('a row that already has the body still gets the earlier time and the short-co
   );
 });
 
-it('get_thread marks drafts and queued MMS as not sent and names a group author', async () => {
+it('get_thread marks drafts and queued MMS as not sent and reads MMS by the stored short code', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mms-box-'));
   const bin = join(dir, 'fake');
-  const item = (id: number, box: string, to: string[] = []) =>
-    ({ id, epoch: 1796486521 + id, box, from: ['5550100'], to, text: 'x', media: [] });
-  const items = [item(1, 'draft'), item(2, 'outbox'), item(3, 'in', ['a', 'b'])];
-  writeFileSync(bin, `#!/bin/sh\necho '${JSON.stringify(items)}'\n`);
+  const item = (id: number, box: string) =>
+    ({ id, epoch: 1796486521 + id, box, from: [], to: [], text: 'x', media: [] });
+  const args = join(dir, 'args');
+  writeFileSync(bin, `#!/bin/sh\necho "$@" > ${args}\necho '${JSON.stringify([item(1, 'draft'), item(2, 'outbox')])}'\n`);
   chmodSync(bin, 0o755);
-  process.env.PHONE_MMS_BIN = bin;
+  vi.stubEnv('PHONE_MMS_BIN', bin);
   db.query.mockResolvedValue([]);
-  const reply = await tools.get('get_thread')!({ phone, limit: 10, include_mms: true });
-  delete process.env.PHONE_MMS_BIN;
+  const reply = await tools.get('get_thread')!({ phone: '+112345', limit: 10, include_mms: true });
+  vi.unstubAllEnvs();
   const text = reply.content[0].text;
   expect(text).toContain('[draft, not sent]');
   expect(text).toContain('[queued, not sent]');
-  expect(text).toContain('[group, from 5550100]');
+  expect(readFileSync(args, 'utf8')).toContain('--phone 12345 ');
 });

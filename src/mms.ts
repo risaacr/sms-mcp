@@ -20,10 +20,6 @@ export interface MmsResult {
 }
 
 export function readMms(phone: string, limit: number): Promise<MmsResult> {
-  // phone-mms keeps only the digits, so a text sender ID ("AB12345") would read a different, numeric thread.
-  if (/\p{L}/u.test(phone)) {
-    return Promise.resolve({ items: [], note: '⚠️ MMS NOT READ: the sender ID has letters.' });
-  }
   const bin = process.env.PHONE_MMS_BIN || 'phone-mms';
   const timeout = Number(process.env.PHONE_MMS_TIMEOUT_MS || 60000);
   return new Promise((resolve) => {
