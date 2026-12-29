@@ -37,7 +37,7 @@ export async function getConversations() {
   `);
 }
 
-function storedPhone(phone: string): string {
+export function storedPhone(phone: string): string {
   return /^\+1\d{5,6}$/.test(phone) ? phone.slice(2) : phone;
 }
 

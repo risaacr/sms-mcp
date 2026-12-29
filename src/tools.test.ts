@@ -1,4 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 type Tool = (args: Record<string, unknown>) => Promise<{
   content: { text: string }[];
@@ -153,4 +156,22 @@ it('a row that already has the body still gets the earlier time and the short-co
     expect.stringMatching(/UPDATE sms_messages.*LEAST\(received_at.*phone_number = regexp_replace/s),
     [9, approved.message, expect.any(Date)],
   );
+});
+
+it('get_thread marks drafts and queued MMS as not sent and names a group author', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mms-box-'));
+  const bin = join(dir, 'fake');
+  const item = (id: number, box: string, to: string[] = []) =>
+    ({ id, epoch: 1796486521 + id, box, from: ['5550100'], to, text: 'x', media: [] });
+  const items = [item(1, 'draft'), item(2, 'outbox'), item(3, 'in', ['a', 'b'])];
+  writeFileSync(bin, `#!/bin/sh\necho '${JSON.stringify(items)}'\n`);
+  chmodSync(bin, 0o755);
+  process.env.PHONE_MMS_BIN = bin;
+  db.query.mockResolvedValue([]);
+  const reply = await tools.get('get_thread')!({ phone, limit: 10, include_mms: true });
+  delete process.env.PHONE_MMS_BIN;
+  const text = reply.content[0].text;
+  expect(text).toContain('[draft, not sent]');
+  expect(text).toContain('[queued, not sent]');
+  expect(text).toContain('[group, from 5550100]');
 });

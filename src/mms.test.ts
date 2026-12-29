@@ -35,6 +35,13 @@ describe('readMms', () => {
     expect(r.items[0].id).toBe(2476);
   });
 
+  it('does not read another thread for a sender ID with letters', async () => {
+    const { readMms } = await load(join(dir, 'ok'));
+    const r = await readMms('AB12345', 5);
+    expect(r.items).toEqual([]);
+    expect(r.note).toContain('MMS NOT READ');
+  });
+
   it('says MMS NOT READ when phone-mms cannot look (never a silent empty)', async () => {
     const bin = join(dir, 'fail');
     writeFileSync(bin, `#!/bin/sh\necho 'COULD NOT LOOK: adb rc=1' >&2\nexit 3\n`);

@@ -12,6 +12,7 @@ import {
   markRead,
   getContactName,
   insertOutgoingSms,
+  storedPhone,
 } from './queries.js';
 
 const server = new McpServer({
@@ -140,7 +141,7 @@ server.tool(
     try {
       const contactName = await getContactName(phone);
       const rows = await getThread(phone, limit);
-      const mms = include_mms ? await readMms(phone, limit) : { items: [], note: '' };
+      const mms = include_mms ? await readMms(storedPhone(phone), limit) : { items: [], note: '' };
 
       if (rows.length === 0 && mms.items.length === 0) {
         return {
@@ -166,8 +167,11 @@ server.tool(
         entries.push({ t, line: `${dir} [${t ? fmtCentral(t) : '?'}]${read} ${msg}` });
       }
       for (const m of mms.items) {
-        const dir = m.box === 'out' || m.box === 'outbox' ? '→' : '←';
-        let line = `${dir} [${fmtCentral(m.epoch * 1000)}] [MMS #${m.id}] ${m.text || '(no text)'}`;
+        // A draft or a queued item has not left the phone.
+        const dir = ({ in: '←', out: '→', outbox: '[queued, not sent]', draft: '[draft, not sent]' } as
+          Record<string, string>)[m.box] ?? '[unknown mailbox]';
+        const author = m.box === 'in' && m.to?.length > 1 ? ` [group, from ${m.from?.[0] ?? 'unknown'}]` : '';
+        let line = `${dir} [${fmtCentral(m.epoch * 1000)}] [MMS #${m.id}]${author} ${m.text || '(no text)'}`;
         for (const media of m.media) {
           line += `\n    [${media.ct}] ${media.path ?? `not fetched: phone-mms fetch ${m.id}`}`;
         }
