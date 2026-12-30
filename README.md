@@ -24,7 +24,8 @@ MCP server for sending/receiving SMS via phone gateway + LifeDB.
 An incoming group MMS can appear in a contact's thread
 even when someone else wrote it. `get_thread` shows the sender beside the
 message ID, for example `[MMS #3] [group, from 2025550199]`. If the phone
-supplies no sender, the label reads `[group, from unknown]`.
+supplies no sender, the label reads `[from unknown]`, with `group, ` in front
+when the phone lists two or more recipients.
 
 ## Tests
 
