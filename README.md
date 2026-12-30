@@ -6,9 +6,10 @@ MCP server for sending/receiving SMS via phone gateway + LifeDB.
 
 | File | Purpose |
 |------|---------|
-| `server.py` | MCP server implementation with all SMS tools |
-| `requirements.txt` | Python dependencies (asyncpg, httpx, mcp) |
-| `venv/` | Python virtual environment |
+| `src/index.ts` | The server and its tools |
+| `src/gateway.ts` | Phone gateway calls |
+| `src/mms.ts` | Picture and group messages, read by `phone-mms` |
+| `src/queries.ts` | Database reads and writes |
 
 ## Tools
 
@@ -42,9 +43,14 @@ This MCP server captures content at send time by inserting directly to DB.
 
 ## Setup
 
+The shared package must stand beside this folder (`../common`, built). `phone-mms` must be on the PATH for picture messages.
+
 ```bash
+(cd ../common && npm ci && npm run build)
 npm ci && npm run build   # makes dist/index.js
 ```
+
+The server reads its settings from the environment; the names are in `src/gateway.ts` and in `../common`.
 
 ## MCP Config
 

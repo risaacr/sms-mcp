@@ -172,9 +172,12 @@ server.tool(
           Record<string, string>)[m.box] ?? '[unknown mailbox]';
         // The phone lists a group's recipients short or not at all, so another sender alone shows a group too.
         const from = m.from?.[0]?.trim();
-        const last10 = (n: string) => n.replace(/\D/g, '').replace(/^1(?=(\d{10}|\d{5,6})$)/, '').slice(-10);
-        const author = m.box === 'in' && (m.to?.length > 1 || (from && last10(from) !== last10(phone)))
-          ? ` [group, from ${from || 'unknown'}]`
+        const same = (a: string, b: string) => {
+          const n = (x: string) => /[a-z]/i.test(x) ? x.toLowerCase() : x.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+          return n(a) === n(b) || n(a) === n(b).replace(/^1/, '');   // a short code may be asked for as +1NNNNN
+        };
+        const author = m.box === 'in' && (m.to?.length > 1 || !from || !same(from, phone))
+          ? ` [${m.to?.length > 1 || from ? 'group, ' : ''}from ${from || 'unknown'}]`
           : '';
         let line = `${dir} [${fmtCentral(m.epoch * 1000)}] [MMS #${m.id}]${author} ${m.text || '(no text)'}`;
         for (const media of m.media) {
