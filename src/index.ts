@@ -172,7 +172,7 @@ server.tool(
           Record<string, string>)[m.box] ?? '[unknown mailbox]';
         // The phone lists a group's recipients short or not at all, so another sender alone shows a group too.
         const from = m.from?.[0]?.trim();
-        const last10 = (n: string) => n.replace(/\D/g, '').slice(-10);
+        const last10 = (n: string) => n.replace(/\D/g, '').replace(/^1(?=(\d{10}|\d{5,6})$)/, '').slice(-10);
         const author = m.box === 'in' && (m.to?.length > 1 || (from && last10(from) !== last10(phone)))
           ? ` [group, from ${from || 'unknown'}]`
           : '';
