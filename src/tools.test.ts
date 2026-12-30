@@ -158,13 +158,21 @@ it('a row that already has the body still gets the earlier time and the short-co
   );
 });
 
-it('get_thread marks drafts and queued MMS as not sent and reads MMS by the stored short code', async () => {
+it('get_thread shows MMS status and group authors for the stored short code', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mms-box-'));
   const bin = join(dir, 'fake');
   const item = (id: number, box: string) =>
     ({ id, epoch: 1796486521 + id, box, from: [], to: [], text: 'x', media: [] });
   const args = join(dir, 'args');
-  writeFileSync(bin, `#!/bin/sh\necho "$@" > ${args}\necho '${JSON.stringify([item(1, 'draft'), item(2, 'outbox')])}'\n`);
+  const group = ['12345', phone];
+  const items = [
+    item(1, 'draft'), item(2, 'outbox'),
+    { ...item(3, 'in'), from: ['2025550199'], to: group },
+    { ...item(4, 'in'), to: group },
+    { ...item(5, 'in'), from: ['12345'], to: [phone] },
+    { ...item(6, 'out'), to: group },
+  ];
+  writeFileSync(bin, `#!/bin/sh\necho "$@" > ${args}\necho '${JSON.stringify(items)}'\n`);
   chmodSync(bin, 0o755);
   vi.stubEnv('PHONE_MMS_BIN', bin);
   db.query.mockResolvedValue([]);
@@ -173,5 +181,9 @@ it('get_thread marks drafts and queued MMS as not sent and reads MMS by the stor
   const text = reply.content[0].text;
   expect(text).toContain('[draft, not sent]');
   expect(text).toContain('[queued, not sent]');
+  expect(text).toContain('[MMS #3] [group, from 2025550199] x');
+  expect(text).toContain('[MMS #4] [group, from unknown] x');
+  expect(text).toContain('[MMS #5] x');
+  expect(text).toContain('[MMS #6] x');
   expect(readFileSync(args, 'utf8')).toContain('--phone 12345 ');
 });

@@ -121,7 +121,7 @@ server.tool(
 // --- get_thread ---
 server.tool(
   'get_thread',
-  'Get full conversation thread with a contact.',
+  'Get the conversation with a contact. Incoming group MMS show the sender or "unknown" if missing.',
   {
     phone: z.string().describe('Phone number (+1XXXXXXXXXX format)'),
     limit: z
@@ -170,7 +170,10 @@ server.tool(
         // A draft or a queued item has not left the phone.
         const dir = ({ in: '←', out: '→', outbox: '[queued, not sent]', draft: '[draft, not sent]' } as
           Record<string, string>)[m.box] ?? '[unknown mailbox]';
-        let line = `${dir} [${fmtCentral(m.epoch * 1000)}] [MMS #${m.id}] ${m.text || '(no text)'}`;
+        const author = m.box === 'in' && m.to?.length > 1
+          ? ` [group, from ${m.from?.[0]?.trim() || 'unknown'}]`
+          : '';
+        let line = `${dir} [${fmtCentral(m.epoch * 1000)}] [MMS #${m.id}]${author} ${m.text || '(no text)'}`;
         for (const media of m.media) {
           line += `\n    [${media.ct}] ${media.path ?? `not fetched: phone-mms fetch ${m.id}`}`;
         }

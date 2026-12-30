@@ -16,9 +16,19 @@ MCP server for sending/receiving SMS via phone gateway + LifeDB.
 |------|-------------|
 | `send_sms` | Send SMS + record in DB (captures message content) |
 | `get_conversations` | List active conversations with unread counts |
-| `get_thread` | Get full message thread with a contact |
+| `get_thread` | Get a contact's thread with sender labels on incoming group MMS |
 | `mark_read` | Mark conversation as read |
 | `get_unread` | Get unread incoming messages (read horizon model) |
+
+An incoming MMS with multiple recipients can appear in a contact's thread
+even when someone else wrote it. `get_thread` shows the sender beside the
+message ID, for example `[MMS #3] [group, from 2025550199]`. If the phone
+supplies no sender, the label reads `[group, from unknown]`.
+
+## Tests
+
+Run the tool tests with fake phone and database responses using
+`heavy --light -- npm test -- src/tools.test.ts`.
 
 ## Architecture
 
