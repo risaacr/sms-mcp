@@ -170,8 +170,11 @@ server.tool(
         // A draft or a queued item has not left the phone.
         const dir = ({ in: '←', out: '→', outbox: '[queued, not sent]', draft: '[draft, not sent]' } as
           Record<string, string>)[m.box] ?? '[unknown mailbox]';
-        const author = m.box === 'in' && m.to?.length > 1
-          ? ` [group, from ${m.from?.[0]?.trim() || 'unknown'}]`
+        // The phone lists a group's recipients short or not at all, so another sender alone shows a group too.
+        const from = m.from?.[0]?.trim();
+        const last10 = (n: string) => n.replace(/\D/g, '').slice(-10);
+        const author = m.box === 'in' && (m.to?.length > 1 || (from && last10(from) !== last10(phone)))
+          ? ` [group, from ${from || 'unknown'}]`
           : '';
         let line = `${dir} [${fmtCentral(m.epoch * 1000)}] [MMS #${m.id}]${author} ${m.text || '(no text)'}`;
         for (const media of m.media) {

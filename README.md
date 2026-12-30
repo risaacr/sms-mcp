@@ -20,15 +20,14 @@ MCP server for sending/receiving SMS via phone gateway + LifeDB.
 | `mark_read` | Mark conversation as read |
 | `get_unread` | Get unread incoming messages (read horizon model) |
 
-An incoming MMS with multiple recipients can appear in a contact's thread
+An incoming group MMS can appear in a contact's thread
 even when someone else wrote it. `get_thread` shows the sender beside the
 message ID, for example `[MMS #3] [group, from 2025550199]`. If the phone
 supplies no sender, the label reads `[group, from unknown]`.
 
 ## Tests
 
-Run the tool tests with fake phone and database responses using
-`heavy --light -- npm test -- src/tools.test.ts`.
+`npm test -- src/tools.test.ts` runs the tools with fake phone and database responses.
 
 ## Architecture
 
@@ -44,11 +43,7 @@ This MCP server captures content at send time by inserting directly to DB.
 ## Setup
 
 ```bash
-# Create venv (no symlinks for Obsidian compatibility)
-cd /home/rrobinson/projects/sms-mcp
-python3 -m venv --copies venv
-rm -rf venv/lib64 && cp -r venv/lib venv/lib64
-./venv/bin/pip install -r requirements.txt
+npm ci && npm run build   # makes dist/index.js
 ```
 
 ## MCP Config
@@ -58,30 +53,11 @@ Add to `.mcp.json`:
 ```json
 {
   "sms": {
-    "command": "/path/to/sms-mcp/venv/bin/python",
-    "args": ["/path/to/sms-mcp/server.py"]
+    "command": "node",
+    "args": ["/path/to/sms-mcp/dist/index.js"]
   }
 }
 ```
-
-## Server Setup (red)
-
-The server needs its own venv since paths differ:
-
-```bash
-ssh red
-cd /home/rrobinson/projects/sms-mcp  # or wherever obs is mounted
-python3 -m venv venv
-./venv/bin/pip install -r requirements.txt
-```
-
-Then add to server's Claude Code config with server-appropriate paths.
-
-## Dependencies
-
-- `asyncpg` - PostgreSQL async driver
-- `httpx` - Async HTTP client for SMS Gateway
-- `mcp` - MCP server framework
 
 ## Related
 

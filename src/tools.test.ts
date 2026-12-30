@@ -171,6 +171,7 @@ it('get_thread shows MMS status and group authors for the stored short code', as
     { ...item(4, 'in'), to: group },
     { ...item(5, 'in'), from: ['12345'], to: [phone] },
     { ...item(6, 'out'), to: group },
+    { ...item(7, 'in'), from: ['+12025550188'] },
   ];
   writeFileSync(bin, `#!/bin/sh\necho "$@" > ${args}\necho '${JSON.stringify(items)}'\n`);
   chmodSync(bin, 0o755);
@@ -185,5 +186,6 @@ it('get_thread shows MMS status and group authors for the stored short code', as
   expect(text).toContain('[MMS #4] [group, from unknown] x');
   expect(text).toContain('[MMS #5] x');
   expect(text).toContain('[MMS #6] x');
+  expect(text).toContain('[MMS #7] [group, from +12025550188] x');
   expect(readFileSync(args, 'utf8')).toContain('--phone 12345 ');
 });
